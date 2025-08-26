@@ -1,0 +1,14 @@
+training.log
+logs/**
+!logs/.gitkeep
+
+results/**
+!results/.gitkeep
+
+.DS_Store
+test.py
+**/__pycache__/
+
+# Sym-links
+preprocessed
+tokenizer
