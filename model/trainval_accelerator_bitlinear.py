@@ -8,6 +8,7 @@ import datasets
 import evaluate
 import numpy as np
 import torch
+import torch.nn as nn
 
 from accelerate import Accelerator
 from accelerate.logging import get_logger
@@ -18,11 +19,49 @@ from tqdm.auto import tqdm
 
 import transformers
 from transformers import CONFIG_MAPPING, AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq, get_scheduler
+from bitlinear import BitLinear
 
 from model.nltoolkit import init_nltk, postprocess_text
 
 
 logger = get_logger(__name__)
+
+
+def replace_linear_with_bitlinear(model):
+    """Recursively replaces all `nn.Linear` layers in a model with `BitLinear` layers.
+    This function traverses the module tree of the given model. When it encounters
+    a `torch.nn.Linear` layer, it replaces it with a `BitLinear` layer that has
+    the same `in_features` and `out_features`. The weights and biases from the
+    original `nn.Linear` layer are copied to the new `BitLinear` layer to serve
+    as initial values before any potential binarization or custom initialization
+    within `BitLinear` takes place.
+    Args:
+        model (torch.nn.Module): The model in which to replace `nn.Linear` layers.
+    Returns:
+        torch.nn.Module: The modified model with `nn.Linear` layers replaced by
+                         `BitLinear` layers.
+    """
+    for name, module in model.named_children():
+        if len(list(module.children())) > 0:
+            replace_linear_with_bitlinear(module)
+        
+        # Use type check to avoid replacing already replaced layers
+        # since BitLinear inherits from nn.Linear
+        if type(module) is nn.Linear:
+            in_features = module.in_features
+            out_features = module.out_features
+
+            # Create a new BitLinear module
+            new_module = BitLinear(in_features, out_features, bias=(module.bias is not None))
+
+            # Copy existing weights (for BitLinear initialization)
+            with torch.no_grad():
+                new_module.weight.data = module.weight.data.clone()
+                if module.bias is not None:
+                    new_module.bias.data = module.bias.data.clone()
+            
+            setattr(model, name, new_module)
+    return model
 
 
 def trainval(cfg):
@@ -85,6 +124,11 @@ def trainval(cfg):
     else:
         logger.info("Training new model from scratch")
         model = AutoModelForSeq2SeqLM.from_config(config, trust_remote_code=False)
+
+    # Replace nn.Linear layers with BitLinear layers
+    logger.info("Replacing nn.Linear layers with BitLinear layers...")
+    model = replace_linear_with_bitlinear(model)
+    logger.info("BitLinear replacement complete.")
 
     embedding_size = model.get_input_embeddings().weight.shape[0]
     if len(tokenizer) > embedding_size:
