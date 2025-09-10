@@ -23,7 +23,7 @@ if __name__ == '__main__':
 
     if not args.test:
         # Training phase
-        from model.trainval_accelerator import *
+        from model.trainval_accelerator_bitlinear import *
         trainval(cfg)
 
     else:
