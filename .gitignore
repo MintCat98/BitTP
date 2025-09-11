@@ -159,6 +159,14 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+# VS Code
+.vscode/
+
+# Softlinks
+datasets/preprocessed
+checkpoint
+bitnet-sft-test/preprocessed
+bitnet-sft-test/tokenizer
 
 # BitNet-SFT-Test
 bitnet-sft-test/logs/**
@@ -166,6 +174,3 @@ bitnet-sft-test/logs/**
 bitnet-sft-test/results/**
 !bitnet-sft-test/results/.gitkeep
 bitnet-sft-test/test.py
-# Sym-links
-bitnet-sft-test/preprocessed
-bitnet-sft-test/tokenizer
