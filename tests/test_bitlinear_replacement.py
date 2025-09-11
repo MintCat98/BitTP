@@ -8,12 +8,12 @@ import torch.nn as nn
 from transformers import T5ForConditionalGeneration, T5Config
 from bitlinear import BitLinear
 
-def replace_linear_with_bitlinear(model):
+def test_replace_linear_with_bitlinear(model):
     """모델의 모든 nn.Linear 레이어를 BitLinear 레이어로 재귀적으로 교체합니다."""
     count = 0
     for name, module in model.named_children():
         if len(list(module.children())) > 0:
-            count += replace_linear_with_bitlinear(module)
+            count += test_replace_linear_with_bitlinear(module)
 
         # 정확한 타입 체크
         if type(module) is nn.Linear:

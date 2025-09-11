@@ -7,12 +7,12 @@ import torch
 import torch.nn as nn
 from bitlinear import BitLinear
 
-def replace_linear_with_bitlinear(model):
+def test_replace_linear_with_bitlinear(model):
     """모델의 모든 nn.Linear 레이어를 BitLinear 레이어로 재귀적으로 교체합니다."""
     count = 0
     for name, module in model.named_children():
         if len(list(module.children())) > 0:
-            count += replace_linear_with_bitlinear(module)
+            count += test_replace_linear_with_bitlinear(module)
 
         # BitLinear가 nn.Linear를 상속하므로, 정확한 타입을 확인해야 중복 교체를 방지할 수 있습니다.
         # isinstance 대신 type을 사용하여 정확한 클래스 타입을 확인합니다.
