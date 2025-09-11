@@ -164,6 +164,7 @@ cython_debug/
 
 # Softlinks
 datasets/preprocessed
+checkpoint
 bitnet-sft-test/preprocessed
 bitnet-sft-test/tokenizer
 
