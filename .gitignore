@@ -162,12 +162,14 @@ cython_debug/
 # VS Code
 .vscode/
 
+# Softlinks
+datasets/preprocessed
+bitnet-sft-test/preprocessed
+bitnet-sft-test/tokenizer
+
 # BitNet-SFT-Test
 bitnet-sft-test/logs/**
 !bitnet-sft-test/logs/.gitkeep
 bitnet-sft-test/results/**
 !bitnet-sft-test/results/.gitkeep
 bitnet-sft-test/test.py
-# Sym-links
-bitnet-sft-test/preprocessed
-bitnet-sft-test/tokenizer
