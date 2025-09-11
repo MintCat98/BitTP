@@ -69,7 +69,7 @@ if __name__ == "__main__":
     
     # BitLinear로 교체
     print("BitLinear로 교체 중...")
-    replaced_count = replace_linear_with_bitlinear(model)
+    replaced_count = test_replace_linear_with_bitlinear(model)
     
     print(f"교체된 레이어 수: {replaced_count}")
     print(f"교체 후 Linear 레이어 수: {count_linear_layers(model)}")      # 이제 0이 출력됩니다.
