@@ -183,7 +183,7 @@ def trainval(cfg):
     data_collator = DataCollatorForSeq2Seq(tokenizer,
                                            model=model,
                                            label_pad_token_id=label_pad_token_id,
-                                           pad_to_multiple_of=8 if accelerator.use_fp16 else None)
+                                           pad_to_multiple_of=8 if accelerator.mixed_precision != "no" else None)
 
     train_dataloader = DataLoader(train_dataset, shuffle=True, collate_fn=data_collator, batch_size=cfg.per_device_train_batch_size)
     eval_dataloader = DataLoader(val_dataset, collate_fn=data_collator, batch_size=cfg.per_device_eval_batch_size)
