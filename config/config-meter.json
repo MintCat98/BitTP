@@ -33,7 +33,7 @@
     "seed": 0,
     "checkpoint_path": "./checkpoint/",
     "checkpoint_name": null,
-    "checkpointing_steps": "epoch",
+    "checkpointing_steps": "30000",
     "resume_from_checkpoint": null,
     "use_logger": false,
     "logger_type": "",
