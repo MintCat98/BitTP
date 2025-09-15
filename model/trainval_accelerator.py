@@ -175,7 +175,6 @@ def trainval(cfg):
 
     if cfg.use_logger:
         experiment_config = cfg
-        experiment_config["lr_scheduler_type"] = experiment_config["lr_scheduler_type"].value
         accelerator.init_trackers("Language-Based Trajectory Predictor", experiment_config)
 
     metric = evaluate.load("rouge")
