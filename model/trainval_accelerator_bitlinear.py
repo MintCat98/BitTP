@@ -52,7 +52,12 @@ def replace_linear_with_bitlinear(model):
             out_features = module.out_features
 
             # Create a new BitLinear module
-            new_module = BitLinear(in_features, out_features, bias=(module.bias is not None))
+            new_module = BitLinear(
+                in_features=in_features,
+                out_features=out_features,
+                bias=(module.bias is not None),
+                weight_measure="AbsMean"
+                )
 
             # Copy existing weights (for BitLinear initialization)
             with torch.no_grad():
