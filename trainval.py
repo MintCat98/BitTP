@@ -39,7 +39,7 @@ if __name__ == "__main__":
         # Evaluation phase
         from model.eval_accelerator import *
 
-        # 실행 전 peak 메모리 초기화
+        # peak memory initialization
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
 
