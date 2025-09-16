@@ -1,7 +1,6 @@
 #!/bin/bash
 echo "Start evaluation with Accelerate"
 
-
 accelerate launch trainval.py \
     --cfg ./config/config-pixel.json \
     --dataset eth \
