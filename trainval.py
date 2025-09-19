@@ -10,7 +10,9 @@ if __name__ == "__main__":
     parser.add_argument('--cfg', default="./config/config.json", type=str, help="Config file path.")
     parser.add_argument('--dataset', default="eth", type=str, help="Dataset name.", choices=["eth", "hotel", "univ", "zara1", "zara2"])
     parser.add_argument('--tag', default="LMTraj", type=str, help="Personal tag for the model.")
-    parser.add_argument('--bitlinear', default=False, action='store_true', help="Use T5-BitLinear model.")
+    parser.add_argument('--quantization-target', default='none', type=str, dest='quantization_target',
+                       help="Target layers for quantization. 'none' for no quantization, 'both' for weight+activation, 'weight' for weight only, 'activation' for activation only.",
+                       choices=['none', 'both', 'weight', 'activation'])
     parser.add_argument('--test', default=False, action='store_true', help="Evaluation mode.")
     # fmt: on
     args = parser.parse_args()
@@ -25,14 +27,17 @@ if __name__ == "__main__":
     # Update configs
     cfg.dataset_name = args.dataset
     cfg.checkpoint_name = args.tag
+    
+    # Configure quantization settings based on quantization-target
+    if args.quantization_target != 'none':
+        cfg.use_quantization = True
+        cfg.quantization_target = args.quantization_target
+    else:
+        cfg.use_quantization = False
 
     if not args.test:
-        # Training phase
-        if not args.bitlinear:
-            from model.trainval_accelerator import *  # TODO: integrate two files
-        else:
-            from model.trainval_accelerator_bitlinear import *
-
+        # Training phase - now uses unified trainval_accelerator
+        from model.trainval_accelerator import trainval
         trainval(cfg)
 
     else:
