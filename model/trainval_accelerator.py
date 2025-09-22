@@ -20,6 +20,7 @@ import transformers
 from transformers import CONFIG_MAPPING, AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq, get_scheduler
 
 from model.nltoolkit import init_nltk, postprocess_text
+from utils.quantization import replace_linear_with_quantization
 
 
 logger = get_logger(__name__)
@@ -86,6 +87,13 @@ def trainval(cfg):
         logger.info("Training new model from scratch")
         model = AutoModelForSeq2SeqLM.from_config(config, trust_remote_code=False)
 
+    # Apply quantization if specified
+    if getattr(cfg, 'use_quantization', False):
+        target = getattr(cfg, 'quantization_target', 'both')
+        logger.info(f"Applying {target} quantization...")
+        model = replace_linear_with_quantization(model, target)
+        logger.info("Quantization replacement complete.")
+
     embedding_size = model.get_input_embeddings().weight.shape[0]
     if len(tokenizer) > embedding_size:
         model.resize_token_embeddings(len(tokenizer))
@@ -139,7 +147,7 @@ def trainval(cfg):
     data_collator = DataCollatorForSeq2Seq(tokenizer,
                                            model=model,
                                            label_pad_token_id=label_pad_token_id,
-                                           pad_to_multiple_of=8 if accelerator.use_fp16 else None)
+                                           pad_to_multiple_of=8 if accelerator.mixed_precision != "no" else None)
 
     train_dataloader = DataLoader(train_dataset, shuffle=True, collate_fn=data_collator, batch_size=cfg.per_device_train_batch_size)
     eval_dataloader = DataLoader(val_dataset, collate_fn=data_collator, batch_size=cfg.per_device_eval_batch_size)
@@ -207,7 +215,7 @@ def trainval(cfg):
             resume_step = int(training_difference.replace("step_", "")) * cfg.gradient_accumulation_steps
             starting_epoch = resume_step // len(train_dataloader)
             resume_step -= starting_epoch * len(train_dataloader)
-            completed_steps = resume_step // cfg.gradient_accumulation_stepp
+            completed_steps = resume_step // cfg.gradient_accumulation_steps
 
         progress_bar.update(completed_steps)
 
