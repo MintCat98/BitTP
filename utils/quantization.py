@@ -44,7 +44,7 @@ def replace_linear_with_quantization_activation(model):
     Returns:
         torch.nn.Module: The modified model with nn.Linear layers replaced by BitLinear layers.
     """
-    return _replace_linear_base(model, weight_measure=None, activation_measure="AbsMean")
+    return _replace_linear_base(model, weight_measure=None, activation_measure="AbsMax")
 
 
 def _replace_linear_base(model, weight_measure: Optional[str] = "AbsMean", activation_measure: Optional[str] = "AbsMax"):
@@ -81,11 +81,9 @@ def _replace_linear_base(model, weight_measure: Optional[str] = "AbsMean", activ
                 "bias": (module.bias is not None)
             }
             
-            # Add measure parameters only if not None
-            if weight_measure is not None:
-                bitlinear_kwargs["weight_measure"] = weight_measure
-            if activation_measure is not None:
-                bitlinear_kwargs["activation_measure"] = activation_measure
+            # Always add measure parameters, even if None (to override BitLinear defaults)
+            bitlinear_kwargs["weight_measure"] = weight_measure
+            bitlinear_kwargs["activation_measure"] = activation_measure
 
             # Create a new BitLinear module
             new_module = BitLinear(**bitlinear_kwargs)
