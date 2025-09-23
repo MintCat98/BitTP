@@ -174,3 +174,6 @@ bitnet-sft-test/logs/**
 bitnet-sft-test/results/**
 !bitnet-sft-test/results/.gitkeep
 bitnet-sft-test/test.py
+
+# logger files
+logs/*

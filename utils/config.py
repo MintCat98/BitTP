@@ -23,6 +23,34 @@ def get_exp_config(file: str):
 
     return recursive_convert(config)
 
+def dotdict_to_dict(obj):
+    """
+    Recursively convert a DotDict object into a regular Python dictionary.
+
+    This function ensures that nested DotDicts, lists, and tuples are also
+    converted into standard Python types.
+
+    Args:
+        obj: A DotDict, list, tuple, or primitive value.
+
+    Returns:
+        A pure Python structure (dict, list, tuple, or base types).
+    """
+    
+    # If the object is a DotDict, recursively convert each key-value pair
+    if isinstance(obj, DotDict):
+        return {key: dotdict_to_dict(value) for key, value in obj.items()}
+
+    # If the object is a list, recursively convert each element
+    if isinstance(obj, list):
+        return [dotdict_to_dict(item) for item in obj]
+
+    # If the object is a tuple, recursively convert each element and return as tuple
+    if isinstance(obj, tuple):
+        return tuple(dotdict_to_dict(item) for item in obj)
+
+    # If the object is a primitive type, return it as-is
+    return obj
 
 class DotDict(dict):
     r"""dot.notation access to dictionary attributes"""
@@ -32,7 +60,10 @@ class DotDict(dict):
     __delattr__ = dict.__delitem__
     __getstate__ = dict
     __setstate__ = dict.update
-
+     
+    def to_dict(self):
+        """Recursively convert this DotDict to a standard Python dict."""
+        return dotdict_to_dict(self)
 
 def print_arguments(args, length=100, sep=': ', delim=' | '):
     r"""Print the arguments in a nice format

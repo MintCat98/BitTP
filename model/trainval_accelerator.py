@@ -3,6 +3,7 @@ import logging
 import math
 import os
 import random
+from datetime import datetime
 
 import datasets
 import evaluate
@@ -31,7 +32,8 @@ def trainval(cfg):
     init_nltk()
     
     # Initialize the accelerator.
-    checkpoint_path = os.path.join(cfg.checkpoint_path, cfg.checkpoint_name)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    checkpoint_path = os.path.join("logs", cfg.logger_type, cfg.model_name_or_path, f"{cfg.checkpoint_name}_{timestamp}")
     accelerator_log_kwargs = {}
     if cfg.use_logger:
         accelerator_log_kwargs["log_with"] = cfg.logger_type
@@ -182,8 +184,8 @@ def trainval(cfg):
         checkpointing_steps = int(checkpointing_steps)
 
     if cfg.use_logger:
-        experiment_config = cfg
-        accelerator.init_trackers("Language-Based Trajectory Predictor", experiment_config)
+        experiment_config = cfg.to_dict() if hasattr(cfg, 'to_dict') else vars(cfg)
+        accelerator.init_trackers(os.path.basename(checkpoint_path), experiment_config)
 
     metric = evaluate.load("rouge")
     total_batch_size = cfg.per_device_train_batch_size * accelerator.num_processes * cfg.gradient_accumulation_steps
@@ -195,7 +197,9 @@ def trainval(cfg):
     logger.info(f"  Total train batch size (w. parallel, distributed & accumulation) = {total_batch_size}")
     logger.info(f"  Gradient Accumulation steps = {cfg.gradient_accumulation_steps}")
     logger.info(f"  Total optimization steps = {cfg.max_train_steps}")
-    
+    logger.info(f"  Learning Rate = {cfg.learning_rate}")
+    logger.info(f"  Quantization Target = {getattr(cfg, 'quantization_target')}")
+
     progress_bar = tqdm(range(cfg.max_train_steps), disable=not accelerator.is_local_main_process)
     completed_steps = 0
     starting_epoch = 0
@@ -244,6 +248,30 @@ def trainval(cfg):
             if accelerator.sync_gradients:
                 progress_bar.update(1)
                 completed_steps += 1
+                
+                if cfg.use_logger:
+                    """
+                    logging the loss, ppl, and grad_norm for each step. Note that we log the loss
+                    before the gradient is normalized by gradient_accumulation_steps, but we log the
+                    grad_norm after the normalization (because that's the norm of the actual gradient
+                    update).
+                    """
+                    
+                    # Calculate perplexity
+                    ppl = torch.exp(loss.detach().float())
+
+                    # Calculate gradient norm
+                    total_norm = 0
+                    for p in model.parameters():
+                        if p.grad is not None:
+                            param_norm = p.grad.detach().data.norm(2)
+                            total_norm += param_norm.item() ** 2
+                    grad_norm = total_norm**0.5
+
+                    accelerator.log(
+                        {"train_loss_step": loss.detach().float(), "ppl": ppl, "grad_norm": grad_norm},
+                        step=completed_steps,
+                    )
 
             if isinstance(checkpointing_steps, int):
                 if completed_steps % checkpointing_steps == 0:
@@ -254,9 +282,17 @@ def trainval(cfg):
                 break
 
         model.eval()
-
+        
+        if cfg.use_logger:
+            total_val_loss = 0
+            
         for step, batch in enumerate(eval_dataloader):
             with torch.no_grad():
+                if cfg.use_logger:
+                    outputs = model(**batch)
+                    val_loss = outputs.loss
+                    total_val_loss += val_loss.detach().float()
+
                 generated_tokens = accelerator.unwrap_model(model).generate(batch["input_ids"],
                                                                             attention_mask=batch["attention_mask"],
                                                                             max_length=cfg.max_target_length,
@@ -292,6 +328,7 @@ def trainval(cfg):
         logger.info(result)
 
         if cfg.use_logger:
+            result["val_loss"] = total_val_loss.item() / len(eval_dataloader)
             result["train_loss"] = total_loss.item() / len(train_dataloader)
             result["epoch"] = epoch
             result["step"] = completed_steps
