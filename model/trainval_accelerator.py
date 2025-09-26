@@ -33,7 +33,7 @@ def trainval(cfg):
     
     # Initialize the accelerator.
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    checkpoint_path = os.path.join("logs", cfg.logger_type, cfg.model_name_or_path, f"{cfg.checkpoint_name}_{timestamp}")
+    checkpoint_path = os.path.join(cfg.checkpoint_path, "logs", cfg.logger_type, cfg.model_name_or_path, f"{cfg.checkpoint_name}_{timestamp}")
     accelerator_log_kwargs = {}
     if cfg.use_logger:
         accelerator_log_kwargs["log_with"] = cfg.logger_type
