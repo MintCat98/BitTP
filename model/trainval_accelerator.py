@@ -241,37 +241,26 @@ def trainval(cfg):
                     total_loss += loss.detach().float()
                 
                 accelerator.backward(loss)
-                optimizer.step()
-                lr_scheduler.step()
-                optimizer.zero_grad()
 
             if accelerator.sync_gradients:
                 progress_bar.update(1)
                 completed_steps += 1
                 
                 if cfg.use_logger:
-                    """
-                    logging the loss, ppl, and grad_norm for each step. Note that we log the loss
-                    before the gradient is normalized by gradient_accumulation_steps, but we log the
-                    grad_norm after the normalization (because that's the norm of the actual gradient
-                    update).
-                    """
-                    
                     # Calculate perplexity
                     ppl = torch.exp(loss.detach().float())
 
-                    # Calculate gradient norm
-                    total_norm = 0
-                    for p in model.parameters():
-                        if p.grad is not None:
-                            param_norm = p.grad.detach().data.norm(2)
-                            total_norm += param_norm.item() ** 2
-                    grad_norm = total_norm**0.5
+                    # Clip gradients and get the norm
+                    grad_norm = accelerator.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
 
                     accelerator.log(
                         {"train_loss_step": loss.detach().float(), "ppl": ppl, "grad_norm": grad_norm},
                         step=completed_steps,
                     )
+
+                optimizer.step()
+                lr_scheduler.step()
+                optimizer.zero_grad()
 
             if isinstance(checkpointing_steps, int):
                 if completed_steps % checkpointing_steps == 0:
