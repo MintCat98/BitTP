@@ -13,6 +13,7 @@ from utils.converter import batch_text2traj
 from utils.dataloader import get_dataloader
 from utils.homography import generate_homography, image2world, world2image
 from utils.postprocessor import postprocess_trajectory
+from utils.quantization import replace_linear_with_quantization
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -35,6 +36,18 @@ def test(cfg):
         accelerator_log_kwargs["project_dir"] = checkpoint_path
 
     accelerator = Accelerator(gradient_accumulation_steps=cfg.gradient_accumulation_steps, **accelerator_log_kwargs)
+
+    # Log quantization settings
+    if accelerator.is_local_main_process:
+        logger.info("=" * 50)
+        logger.info("Evaluation Configuration")
+        logger.info("=" * 50)
+        logger.info(f"Dataset: {cfg.dataset_name}")
+        logger.info(f"Checkpoint: {cfg.checkpoint_name}")
+        logger.info(f"Use Quantization: {getattr(cfg, 'use_quantization', False)}")
+        if getattr(cfg, 'use_quantization', False):
+            logger.info(f"Quantization Target: {getattr(cfg, 'quantization_target', 'none')}")
+        logger.info("=" * 50)
 
     # Reproducibility settings
     if cfg.seed is not None:
@@ -78,6 +91,14 @@ def test(cfg):
     config = AutoConfig.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir)
     tokenizer = AutoTokenizer.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir, use_fast=not cfg.use_slow_tokenizer)
     model = AutoModelForSeq2SeqLM.from_pretrained(checkpoint_path, config=config, trust_remote_code=False, cache_dir=cfg.cache_dir)
+    
+    # Apply quantization if specified
+    if getattr(cfg, 'use_quantization', False):
+        target = getattr(cfg, 'quantization_target', 'both')
+        logger.info(f"Applying {target} quantization...")
+        model = replace_linear_with_quantization(model, target)
+        logger.info("Quantization replacement complete.")
+    
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model.to(device)
     
