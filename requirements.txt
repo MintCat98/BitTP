@@ -1,4 +1,4 @@
-absl-py @ file:///croot/absl-py_1714140470852/work
+absl-py
 accelerate==1.10.1
 aiohappyeyeballs==2.6.1
 aiohttp==3.12.15
