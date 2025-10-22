@@ -21,7 +21,7 @@ import transformers
 from transformers import CONFIG_MAPPING, AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq, get_scheduler
 
 from model.nltoolkit import init_nltk, postprocess_text
-from utils.quantization import replace_linear_with_quantization
+from utils.quantization import replace_linear_with_quantization, save_quantization_config
 
 
 logger = get_logger(__name__)
@@ -266,6 +266,23 @@ def trainval(cfg):
                 if completed_steps % checkpointing_steps == 0:
                     checkpoint_path_step = os.path.join(checkpoint_path, f"step_{completed_steps}")
                     accelerator.save_state(checkpoint_path_step)
+                    
+                    # Save model and tokenizer for evaluation
+                    accelerator.wait_for_everyone()
+                    unwrapped_model = accelerator.unwrap_model(model)
+                    unwrapped_model.save_pretrained(
+                        checkpoint_path_step, 
+                        is_main_process=accelerator.is_main_process, 
+                        save_function=accelerator.save
+                    )
+                    if accelerator.is_main_process:
+                        tokenizer.save_pretrained(checkpoint_path_step)
+                        
+                        # Save quantization config for each checkpoint
+                        use_quantization = getattr(cfg, 'use_quantization', False)
+                        quantization_target = getattr(cfg, 'quantization_target', 'both')
+                        save_quantization_config(checkpoint_path_step, use_quantization, quantization_target)
+                        logger.info(f"Saved step {completed_steps} checkpoint with model, tokenizer, and quantization config")
 
             if completed_steps >= cfg.max_train_steps:
                 break
@@ -326,12 +343,35 @@ def trainval(cfg):
         if cfg.checkpointing_steps == "epoch":
             checkpoint_path_epoch = os.path.join(checkpoint_path, f"epoch_{epoch}")
             accelerator.save_state(checkpoint_path_epoch)
+            
+            # Save model and tokenizer for evaluation
+            accelerator.wait_for_everyone()
+            unwrapped_model = accelerator.unwrap_model(model)
+            unwrapped_model.save_pretrained(
+                checkpoint_path_epoch, 
+                is_main_process=accelerator.is_main_process, 
+                save_function=accelerator.save
+            )
+            if accelerator.is_main_process:
+                tokenizer.save_pretrained(checkpoint_path_epoch)
+                
+                # Save quantization config for each epoch checkpoint
+                use_quantization = getattr(cfg, 'use_quantization', False)
+                quantization_target = getattr(cfg, 'quantization_target', 'both')
+                save_quantization_config(checkpoint_path_epoch, use_quantization, quantization_target)
+                logger.info(f"Saved epoch {epoch} checkpoint with model, tokenizer, and quantization config")
 
     accelerator.wait_for_everyone()
     unwrapped_model = accelerator.unwrap_model(model)
     unwrapped_model.save_pretrained(checkpoint_path, is_main_process=accelerator.is_main_process, save_function=accelerator.save)
     if accelerator.is_main_process:
         tokenizer.save_pretrained(checkpoint_path)
+        
+        # Save quantization configuration
+        use_quantization = getattr(cfg, 'use_quantization', False)
+        quantization_target = getattr(cfg, 'quantization_target', 'both')
+        save_quantization_config(checkpoint_path, use_quantization, quantization_target)
+        logger.info(f"Saved quantization config: use_quantization={use_quantization}, target={quantization_target}")
 
         all_results = {f"eval_{k}": v for k, v in result.items()}
         with open(os.path.join(checkpoint_path, "all_results.json"), "w") as f:

@@ -13,7 +13,7 @@ from utils.converter import batch_text2traj
 from utils.dataloader import get_dataloader
 from utils.homography import generate_homography, image2world, world2image
 from utils.postprocessor import postprocess_trajectory
-from utils.quantization import replace_linear_with_quantization
+from utils.quantization import replace_linear_with_quantization, load_quantization_config
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -37,6 +37,10 @@ def test(cfg):
 
     accelerator = Accelerator(gradient_accumulation_steps=cfg.gradient_accumulation_steps, **accelerator_log_kwargs)
 
+    # Initialize the accelerator (moved before quantization config loading for logging)
+    checkpoint_path_temp = os.path.join(cfg.checkpoint_path, cfg.checkpoint_name)
+    saved_quant_config_temp = load_quantization_config(checkpoint_path_temp)
+    
     # Log quantization settings
     if accelerator.is_local_main_process:
         logger.info("=" * 50)
@@ -44,9 +48,17 @@ def test(cfg):
         logger.info("=" * 50)
         logger.info(f"Dataset: {cfg.dataset_name}")
         logger.info(f"Checkpoint: {cfg.checkpoint_name}")
-        logger.info(f"Use Quantization: {getattr(cfg, 'use_quantization', False)}")
-        if getattr(cfg, 'use_quantization', False):
-            logger.info(f"Quantization Target: {getattr(cfg, 'quantization_target', 'none')}")
+        
+        if saved_quant_config_temp is not None:
+            logger.info(f"Saved Quantization Config Found: YES")
+            logger.info(f"Use Quantization: {saved_quant_config_temp.get('use_quantization', False)}")
+            if saved_quant_config_temp.get('use_quantization', False):
+                logger.info(f"Quantization Target: {saved_quant_config_temp.get('quantization_target', 'none')}")
+        else:
+            logger.info(f"Saved Quantization Config Found: NO")
+            logger.info(f"Use Quantization (from CLI): {getattr(cfg, 'use_quantization', False)}")
+            if getattr(cfg, 'use_quantization', False):
+                logger.info(f"Quantization Target (from CLI): {getattr(cfg, 'quantization_target', 'none')}")
         logger.info("=" * 50)
 
     # Reproducibility settings
@@ -92,12 +104,31 @@ def test(cfg):
     tokenizer = AutoTokenizer.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir, use_fast=not cfg.use_slow_tokenizer)
     model = AutoModelForSeq2SeqLM.from_pretrained(checkpoint_path, config=config, trust_remote_code=False, cache_dir=cfg.cache_dir)
     
-    # Apply quantization if specified
-    if getattr(cfg, 'use_quantization', False):
-        target = getattr(cfg, 'quantization_target', 'both')
-        logger.info(f"Applying {target} quantization...")
-        model = replace_linear_with_quantization(model, target)
+    # Load quantization config from checkpoint (priority over CLI args)
+    saved_quant_config = load_quantization_config(checkpoint_path)
+    
+    # Determine whether to apply quantization
+    use_quantization = False
+    quantization_target = None
+    
+    if saved_quant_config is not None:
+        # Use saved config (from training)
+        use_quantization = saved_quant_config.get('use_quantization', False)
+        quantization_target = saved_quant_config.get('quantization_target', 'both')
+        logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}")
+    else:
+        # Fall back to CLI arguments
+        use_quantization = getattr(cfg, 'use_quantization', False)
+        quantization_target = getattr(cfg, 'quantization_target', 'both')
+        logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}")
+    
+    # Apply quantization if needed
+    if use_quantization:
+        logger.info(f"Applying {quantization_target} quantization...")
+        model = replace_linear_with_quantization(model, quantization_target)
         logger.info("Quantization replacement complete.")
+    else:
+        logger.info("No quantization applied.")
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model.to(device)

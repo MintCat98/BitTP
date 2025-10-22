@@ -5,6 +5,8 @@ This module provides functions to replace linear layers with quantized versions,
 particularly BitLinear layers with various configurations.
 """
 
+import json
+import os
 import torch
 import torch.nn as nn
 from typing import Optional
@@ -126,3 +128,46 @@ def replace_linear_with_quantization(model, target: str = "both"):
         raise ValueError(f"Unknown quantization target: {target}. Available targets: {available_targets}")
     
     return quantization_methods[target](model)
+
+
+def save_quantization_config(checkpoint_path: str, use_quantization: bool, quantization_target: str = "both"):
+    """Save quantization configuration to checkpoint directory.
+    
+    Args:
+        checkpoint_path (str): Path to the checkpoint directory.
+        use_quantization (bool): Whether quantization was used.
+        quantization_target (str): The quantization target used.
+    """
+    config = {
+        "use_quantization": use_quantization,
+        "quantization_target": quantization_target if use_quantization else None,
+    }
+    
+    config_file = os.path.join(checkpoint_path, "quantization_config.json")
+    with open(config_file, "w") as f:
+        json.dump(config, f, indent=2)
+    
+    print(f"Quantization config saved to {config_file}")
+
+
+def load_quantization_config(checkpoint_path: str):
+    """Load quantization configuration from checkpoint directory.
+    
+    Args:
+        checkpoint_path (str): Path to the checkpoint directory.
+        
+    Returns:
+        dict: Dictionary containing use_quantization and quantization_target.
+              Returns None if config file doesn't exist.
+    """
+    config_file = os.path.join(checkpoint_path, "quantization_config.json")
+    
+    if not os.path.exists(config_file):
+        print(f"Quantization config not found at {config_file}")
+        return None
+    
+    with open(config_file, "r") as f:
+        config = json.load(f)
+    
+    print(f"Loaded quantization config: {config}")
+    return config
