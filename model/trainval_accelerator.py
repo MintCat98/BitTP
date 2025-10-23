@@ -21,7 +21,7 @@ import transformers
 from transformers import CONFIG_MAPPING, AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq, get_scheduler
 
 from model.nltoolkit import init_nltk, postprocess_text
-from utils.quantization import replace_linear_with_quantization, save_quantization_config
+from utils.quantization import replace_linear_with_quantization, save_quantization_config, save_quantized_model_pytorch
 
 
 logger = get_logger(__name__)
@@ -278,10 +278,15 @@ def trainval(cfg):
                     if accelerator.is_main_process:
                         tokenizer.save_pretrained(checkpoint_path_step)
                         
-                        # Save quantization config for each checkpoint
+                        # Save quantization config and PyTorch model for each checkpoint
                         use_quantization = getattr(cfg, 'use_quantization', False)
                         quantization_target = getattr(cfg, 'quantization_target', 'both')
                         save_quantization_config(checkpoint_path_step, use_quantization, quantization_target)
+                        
+                        # Save PyTorch state_dict (preserves BitLinear architecture)
+                        if use_quantization:
+                            save_quantized_model_pytorch(unwrapped_model, checkpoint_path_step, use_quantization, quantization_target)
+                        
                         logger.info(f"Saved step {completed_steps} checkpoint with model, tokenizer, and quantization config")
 
             if completed_steps >= cfg.max_train_steps:
@@ -355,10 +360,15 @@ def trainval(cfg):
             if accelerator.is_main_process:
                 tokenizer.save_pretrained(checkpoint_path_epoch)
                 
-                # Save quantization config for each epoch checkpoint
+                # Save quantization config and PyTorch model for each epoch checkpoint
                 use_quantization = getattr(cfg, 'use_quantization', False)
                 quantization_target = getattr(cfg, 'quantization_target', 'both')
                 save_quantization_config(checkpoint_path_epoch, use_quantization, quantization_target)
+                
+                # Save PyTorch state_dict (preserves BitLinear architecture)
+                if use_quantization:
+                    save_quantized_model_pytorch(unwrapped_model, checkpoint_path_epoch, use_quantization, quantization_target)
+                
                 logger.info(f"Saved epoch {epoch} checkpoint with model, tokenizer, and quantization config")
 
     accelerator.wait_for_everyone()
@@ -367,10 +377,15 @@ def trainval(cfg):
     if accelerator.is_main_process:
         tokenizer.save_pretrained(checkpoint_path)
         
-        # Save quantization configuration
+        # Save quantization configuration and PyTorch model
         use_quantization = getattr(cfg, 'use_quantization', False)
         quantization_target = getattr(cfg, 'quantization_target', 'both')
         save_quantization_config(checkpoint_path, use_quantization, quantization_target)
+        
+        # Save PyTorch state_dict (preserves BitLinear architecture)
+        if use_quantization:
+            save_quantized_model_pytorch(unwrapped_model, checkpoint_path, use_quantization, quantization_target)
+        
         logger.info(f"Saved quantization config: use_quantization={use_quantization}, target={quantization_target}")
 
         all_results = {f"eval_{k}": v for k, v in result.items()}

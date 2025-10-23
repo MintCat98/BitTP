@@ -13,7 +13,11 @@ from utils.converter import batch_text2traj
 from utils.dataloader import get_dataloader
 from utils.homography import generate_homography, image2world, world2image
 from utils.postprocessor import postprocess_trajectory
-from utils.quantization import replace_linear_with_quantization, load_quantization_config
+from utils.quantization import (
+    replace_linear_with_quantization, 
+    load_quantization_config,
+    load_quantized_model_pytorch
+)
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -102,33 +106,50 @@ def test(cfg):
     checkpoint_path = os.path.join(cfg.checkpoint_path, cfg.checkpoint_name)
     config = AutoConfig.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir)
     tokenizer = AutoTokenizer.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir, use_fast=not cfg.use_slow_tokenizer)
-    model = AutoModelForSeq2SeqLM.from_pretrained(checkpoint_path, config=config, trust_remote_code=False, cache_dir=cfg.cache_dir)
     
-    # Load quantization config from checkpoint (priority over CLI args)
-    saved_quant_config = load_quantization_config(checkpoint_path)
+    # Try to load PyTorch quantized model first (fast path - preserves BitLinear architecture)
+    model_with_bitlinear, pytorch_quant_config = load_quantized_model_pytorch(
+        AutoModelForSeq2SeqLM.from_config(config, trust_remote_code=False),
+        checkpoint_path
+    )
     
-    # Determine whether to apply quantization
-    use_quantization = False
-    quantization_target = None
-    
-    if saved_quant_config is not None:
-        # Use saved config (from training)
-        use_quantization = saved_quant_config.get('use_quantization', False)
-        quantization_target = saved_quant_config.get('quantization_target', 'both')
-        logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}")
+    if model_with_bitlinear is not None and pytorch_quant_config is not None:
+        # Fast path: Loaded model with BitLinear architecture directly
+        logger.info("✓ Loaded quantized model from PyTorch checkpoint (fast path - BitLinear preserved)")
+        logger.info(f"Quantization config: {pytorch_quant_config}")
+        model = model_with_bitlinear
+        use_quantization = pytorch_quant_config.get('use_quantization', False)
+        quantization_target = pytorch_quant_config.get('quantization_target', 'both')
     else:
-        # Fall back to CLI arguments
-        use_quantization = getattr(cfg, 'use_quantization', False)
-        quantization_target = getattr(cfg, 'quantization_target', 'both')
-        logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}")
-    
-    # Apply quantization if needed
-    if use_quantization:
-        logger.info(f"Applying {quantization_target} quantization...")
-        model = replace_linear_with_quantization(model, quantization_target)
-        logger.info("Quantization replacement complete.")
-    else:
-        logger.info("No quantization applied.")
+        # Slow path: Load HuggingFace checkpoint and convert
+        logger.warning("PyTorch quantized checkpoint not found. Loading HuggingFace checkpoint (slow path)...")
+        model = AutoModelForSeq2SeqLM.from_pretrained(checkpoint_path, config=config, trust_remote_code=False, cache_dir=cfg.cache_dir)
+        
+        # Load quantization config from JSON
+        saved_quant_config = load_quantization_config(checkpoint_path)
+        
+        # Determine whether to apply quantization
+        use_quantization = False
+        quantization_target = None
+        
+        if saved_quant_config is not None:
+            # Use saved config (from training)
+            use_quantization = saved_quant_config.get('use_quantization', False)
+            quantization_target = saved_quant_config.get('quantization_target', 'both')
+            logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}")
+        else:
+            # Fall back to CLI arguments
+            use_quantization = getattr(cfg, 'use_quantization', False)
+            quantization_target = getattr(cfg, 'quantization_target', 'both')
+            logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}")
+        
+        # Apply quantization if needed
+        if use_quantization:
+            logger.info(f"Applying {quantization_target} quantization...")
+            model = replace_linear_with_quantization(model, quantization_target)
+            logger.info("Quantization replacement complete.")
+        else:
+            logger.info("No quantization applied.")
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     model.to(device)

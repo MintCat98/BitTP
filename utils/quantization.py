@@ -171,3 +171,55 @@ def load_quantization_config(checkpoint_path: str):
     
     print(f"Loaded quantization config: {config}")
     return config
+
+
+def save_quantized_model_pytorch(model, checkpoint_path: str, use_quantization: bool, quantization_target: str = "both"):
+    """Save quantized model in PyTorch format (preserves BitLinear architecture).
+    
+    This saves the model with BitLinear layers intact, allowing fast loading without re-conversion.
+    
+    Args:
+        model: The model to save (should have BitLinear layers if quantized).
+        checkpoint_path (str): Path to the checkpoint directory.
+        use_quantization (bool): Whether the model uses quantization.
+        quantization_target (str): The quantization target used.
+    """
+    pytorch_model_path = os.path.join(checkpoint_path, "pytorch_model_quantized.pt")
+    
+    checkpoint_data = {
+        'model_state_dict': model.state_dict(),
+        'quantization_config': {
+            'use_quantization': use_quantization,
+            'quantization_target': quantization_target if use_quantization else None,
+        }
+    }
+    
+    torch.save(checkpoint_data, pytorch_model_path)
+    print(f"PyTorch quantized model saved to {pytorch_model_path}")
+
+
+def load_quantized_model_pytorch(model, checkpoint_path: str):
+    """Load quantized model from PyTorch format (fast, preserves BitLinear architecture).
+    
+    Args:
+        model: The model to load weights into (should already have BitLinear architecture).
+        checkpoint_path (str): Path to the checkpoint directory.
+        
+    Returns:
+        model: Model with loaded weights, or None if PyTorch checkpoint doesn't exist.
+        dict: Quantization config, or None if PyTorch checkpoint doesn't exist.
+    """
+    pytorch_model_path = os.path.join(checkpoint_path, "pytorch_model_quantized.pt")
+    
+    if not os.path.exists(pytorch_model_path):
+        print(f"PyTorch quantized model not found at {pytorch_model_path}")
+        return None, None
+    
+    print(f"Loading PyTorch quantized model from {pytorch_model_path}")
+    checkpoint_data = torch.load(pytorch_model_path, map_location='cpu')
+    
+    model.load_state_dict(checkpoint_data['model_state_dict'])
+    quantization_config = checkpoint_data.get('quantization_config', None)
+    
+    print(f"PyTorch quantized model loaded with config: {quantization_config}")
+    return model, quantization_config

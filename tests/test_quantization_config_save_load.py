@@ -25,7 +25,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from utils.quantization import (
     save_quantization_config,
     load_quantization_config,
-    replace_linear_with_quantization
+    replace_linear_with_quantization,
+    save_quantized_model_pytorch,
+    load_quantized_model_pytorch
 )
 
 
@@ -304,6 +306,62 @@ def test_integration_scenario():
     print("=" * 60)
 
 
+def test_pytorch_save_load():
+    """PyTorch 형식 저장/로드 테스트 (BitLinear 아키텍처 보존)"""
+    print("\n" + "=" * 60)
+    print("테스트 5: PyTorch 형식 저장/로드 (BitLinear 보존)")
+    print("=" * 60)
+    
+    with tempfile.TemporaryDirectory() as temp_dir:
+        print(f"임시 디렉토리: {temp_dir}")
+        
+        # 1. 모델 생성 및 quantization
+        print("\n1. 모델 생성 및 quantization 적용...")
+        config = T5Config(
+            vocab_size=1000,
+            d_model=64,
+            d_ff=256,
+            num_layers=2,
+            num_heads=2,
+        )
+        original_model = T5ForConditionalGeneration(config)
+        original_model = replace_linear_with_quantization(original_model, "both")
+        print(f"   BitLinear 레이어: {count_bitlinear_layers(original_model)}개")
+        
+        # 2. PyTorch 형식으로 저장
+        print("2. PyTorch 형식으로 저장...")
+        save_quantized_model_pytorch(original_model, temp_dir, True, "both")
+        
+        # 3. 새 모델 생성 (아키텍처만)
+        print("3. 새 모델 생성 (아키텍처 구성)...")
+        new_model = T5ForConditionalGeneration(config)
+        new_model = replace_linear_with_quantization(new_model, "both")
+        
+        # 4. PyTorch 체크포인트 로드
+        print("4. PyTorch 체크포인트 로드...")
+        loaded_model, quant_config = load_quantized_model_pytorch(new_model, temp_dir)
+        
+        # 5. 검증
+        assert loaded_model is not None, "✗ 모델 로드 실패"
+        assert quant_config is not None, "✗ Quantization config 로드 실패"
+        print(f"✓ 로드된 config: {quant_config}")
+        
+        bitlinear_count = count_bitlinear_layers(loaded_model)
+        print(f"✓ BitLinear 레이어: {bitlinear_count}개")
+        assert bitlinear_count > 0, "✗ BitLinear 레이어가 없습니다"
+        
+        # 6. Forward pass 테스트
+        print("5. Forward pass 테스트...")
+        input_ids = torch.randint(0, 1000, (1, 8))
+        with torch.no_grad():
+            output = loaded_model(input_ids=input_ids, decoder_input_ids=input_ids)
+        print(f"✓ Forward pass 성공! (출력 shape: {output.logits.shape})")
+    
+    print("\n" + "=" * 60)
+    print("테스트 5 완료: PyTorch 저장/로드 통과 ✓")
+    print("=" * 60)
+
+
 def main():
     """모든 테스트 실행"""
     print("\n" + "=" * 60)
@@ -322,6 +380,9 @@ def main():
         
         # 테스트 4: 통합 시나리오
         test_integration_scenario()
+        
+        # 테스트 5: PyTorch 저장/로드
+        test_pytorch_save_load()
         
         # 최종 결과
         print("\n" + "=" * 60)
