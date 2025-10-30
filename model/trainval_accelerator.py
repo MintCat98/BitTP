@@ -92,9 +92,35 @@ def trainval(cfg):
     # Apply quantization if specified
     if getattr(cfg, 'use_quantization', False):
         target = getattr(cfg, 'quantization_target', 'both')
-        logger.info(f"Applying {target} quantization...")
-        model = replace_linear_with_quantization(model, target)
-        logger.info("Quantization replacement complete.")
+        version = getattr(cfg, 'quantization_version', 'naive')
+        
+        logger.info(f"Applying {target} quantization (version: {version})...")
+        
+        if version == 'cuda':
+            # CUDA-accelerated version using Microsoft BitNet kernels
+            # Import only when CUDA version is requested
+            try:
+                from utils.bitlinear_cuda import replace_with_bitlinear_cuda, BITNET_AVAILABLE
+            except ImportError:
+                BITNET_AVAILABLE = False
+                replace_with_bitlinear_cuda = None
+            
+            if replace_with_bitlinear_cuda is not None and BITNET_AVAILABLE:
+                logger.info("Using BitLinearCUDA (CUDA-accelerated)...")
+                model = replace_with_bitlinear_cuda(model, target)
+                logger.info("BitLinearCUDA quantization complete.")
+            else:
+                if replace_with_bitlinear_cuda is None:
+                    logger.warning("Failed to import bitlinear_cuda. Falling back to naive version.")
+                else:
+                    logger.warning("CUDA kernels not available. Falling back to naive version.")
+                model = replace_linear_with_quantization(model, target)
+                logger.info("Naive quantization complete (fallback).")
+        else:  # version == 'naive'
+            # Pip-installed BitLinear (default)
+            logger.info("Using naive BitLinear (pip-installed)...")
+            model = replace_linear_with_quantization(model, target)
+            logger.info("Naive quantization complete.")
 
     embedding_size = model.get_input_embeddings().weight.shape[0]
     if len(tokenizer) > embedding_size:
@@ -281,7 +307,8 @@ def trainval(cfg):
                         # Save quantization config and PyTorch model for each checkpoint
                         use_quantization = getattr(cfg, 'use_quantization', False)
                         quantization_target = getattr(cfg, 'quantization_target', 'both')
-                        save_quantization_config(checkpoint_path_step, use_quantization, quantization_target)
+                        quantization_version = getattr(cfg, 'quantization_version', 'naive')
+                        save_quantization_config(checkpoint_path_step, use_quantization, quantization_target, quantization_version)
                         
                         # Save PyTorch state_dict (preserves BitLinear architecture)
                         if use_quantization:
@@ -363,7 +390,8 @@ def trainval(cfg):
                 # Save quantization config and PyTorch model for each epoch checkpoint
                 use_quantization = getattr(cfg, 'use_quantization', False)
                 quantization_target = getattr(cfg, 'quantization_target', 'both')
-                save_quantization_config(checkpoint_path_epoch, use_quantization, quantization_target)
+                quantization_version = getattr(cfg, 'quantization_version', 'naive')
+                save_quantization_config(checkpoint_path_epoch, use_quantization, quantization_target, quantization_version)
                 
                 # Save PyTorch state_dict (preserves BitLinear architecture)
                 if use_quantization:
@@ -380,7 +408,8 @@ def trainval(cfg):
         # Save quantization configuration and PyTorch model
         use_quantization = getattr(cfg, 'use_quantization', False)
         quantization_target = getattr(cfg, 'quantization_target', 'both')
-        save_quantization_config(checkpoint_path, use_quantization, quantization_target)
+        quantization_version = getattr(cfg, 'quantization_version', 'naive')
+        save_quantization_config(checkpoint_path, use_quantization, quantization_target, quantization_version)
         
         # Save PyTorch state_dict (preserves BitLinear architecture)
         if use_quantization:

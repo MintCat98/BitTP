@@ -131,23 +131,51 @@ def test(cfg):
         # Determine whether to apply quantization
         use_quantization = False
         quantization_target = None
+        quantization_version = None
         
         if saved_quant_config is not None:
             # Use saved config (from training)
             use_quantization = saved_quant_config.get('use_quantization', False)
             quantization_target = saved_quant_config.get('quantization_target', 'both')
-            logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}")
+            quantization_version = saved_quant_config.get('quantization_version', 'naive')
+            logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}, version={quantization_version}")
         else:
             # Fall back to CLI arguments
             use_quantization = getattr(cfg, 'use_quantization', False)
             quantization_target = getattr(cfg, 'quantization_target', 'both')
-            logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}")
+            quantization_version = getattr(cfg, 'quantization_version', 'naive')
+            logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}, version={quantization_version}")
         
         # Apply quantization if needed
         if use_quantization:
-            logger.info(f"Applying {quantization_target} quantization...")
-            model = replace_linear_with_quantization(model, quantization_target)
-            logger.info("Quantization replacement complete.")
+            logger.info(f"Applying {quantization_target} quantization (version: {quantization_version})...")
+            
+            if quantization_version == 'cuda':
+                # CUDA-accelerated version using Microsoft BitNet kernels
+                # Import only when CUDA version is requested
+                try:
+                    from utils.bitlinear_cuda import replace_with_bitlinear_cuda, check_cuda_availability
+                    BITNET_AVAILABLE = check_cuda_availability()
+                except ImportError:
+                    BITNET_AVAILABLE = False
+                    replace_with_bitlinear_cuda = None
+                
+                if replace_with_bitlinear_cuda is not None and BITNET_AVAILABLE:
+                    logger.info("Using BitLinearCUDA (CUDA-accelerated)...")
+                    model = replace_with_bitlinear_cuda(model, target=quantization_target)
+                    logger.info("BitLinearCUDA quantization complete.")
+                else:
+                    if replace_with_bitlinear_cuda is None:
+                        logger.warning("Failed to import bitlinear_cuda. Falling back to naive version.")
+                    else:
+                        logger.warning("CUDA kernel not available. Falling back to naive version.")
+                    model = replace_linear_with_quantization(model, quantization_target)
+                    logger.info("Naive quantization complete (fallback).")
+            else:  # quantization_version == 'naive'
+                # Pip-installed BitLinear (default)
+                logger.info("Using naive BitLinear (pip-installed)...")
+                model = replace_linear_with_quantization(model, quantization_target)
+                logger.info("Naive quantization complete.")
         else:
             logger.info("No quantization applied.")
     

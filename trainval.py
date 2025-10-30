@@ -13,6 +13,9 @@ if __name__ == "__main__":
     parser.add_argument('--quantization-target', default='none', type=str, dest='quantization_target',
                        help="Target layers for quantization. 'none' for no quantization, 'both' for weight+activation, 'weight' for weight only, 'activation' for activation only.",
                        choices=['none', 'both', 'weight', 'activation'])
+    parser.add_argument('--quantization-version', default=None, type=str, dest='quantization_version',
+                       help="Quantization implementation version (optional, default: 'naive'). 'naive' for pip-installed BitLinear, 'cuda' for CUDA-accelerated version. Only used when quantization-target is not 'none'.",
+                       choices=['naive', 'cuda'])
     parser.add_argument('--test', default=False, action='store_true', help="Evaluation mode.")
     # fmt: on
     args = parser.parse_args()
@@ -32,8 +35,11 @@ if __name__ == "__main__":
     if args.quantization_target != 'none':
         cfg.use_quantization = True
         cfg.quantization_target = args.quantization_target
+        # Set version to 'naive' if not specified
+        cfg.quantization_version = args.quantization_version if args.quantization_version else 'naive'
     else:
         cfg.use_quantization = False
+        cfg.quantization_version = None  # Not used when quantization is off
 
     if not args.test:
         # Training phase - now uses unified trainval_accelerator
