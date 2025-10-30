@@ -130,19 +130,19 @@ def replace_linear_with_quantization(model, target: str = "both"):
     return quantization_methods[target](model)
 
 
-def save_quantization_config(checkpoint_path: str, use_quantization: bool, quantization_target: str = "both", quantization_version: str = "naive"):
+def save_quantization_config(checkpoint_path: str, use_quantization: bool, quantization_target: str = "both", bitlinear_version: str = "naive"):
     """Save quantization configuration to checkpoint directory.
     
     Args:
         checkpoint_path (str): Path to the checkpoint directory.
         use_quantization (bool): Whether quantization was used.
         quantization_target (str): The quantization target used.
-        quantization_version (str): The quantization version used ('naive', 'cuda', or 'cached').
+        bitlinear_version (str): The quantization version used ('naive', 'cuda', or 'cached').
     """
     config = {
         "use_quantization": use_quantization,
         "quantization_target": quantization_target if use_quantization else None,
-        "quantization_version": quantization_version if use_quantization else None,
+        "bitlinear_version": bitlinear_version if use_quantization else None,
     }
     
     config_file = os.path.join(checkpoint_path, "quantization_config.json")

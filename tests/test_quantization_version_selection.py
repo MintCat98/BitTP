@@ -1,6 +1,6 @@
 """
 Test to verify that the correct BitLinear implementation is selected
-based on the quantization_version parameter.
+based on the bitlinear_version parameter.
 
 Tests:
 1. naive version -> uses BitLinear from quantization.py

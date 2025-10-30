@@ -4,7 +4,7 @@ from tqdm import tqdm
 import numpy as np
 
 from datasets import load_dataset
-from transformers import AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq, set_seed
+from transformers import AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer, DataCollatorForSeq2Seq, set_seed, BitsAndBytesConfig
 
 from torch.utils.data import DataLoader
 from model.nltoolkit import init_nltk, postprocess_text
@@ -52,6 +52,10 @@ def test(cfg):
         logger.info("=" * 50)
         logger.info(f"Dataset: {cfg.dataset_name}")
         logger.info(f"Checkpoint: {cfg.checkpoint_name}")
+        logger.info(f"Use Quantization: {getattr(cfg, 'use_quantization', False)}")
+        if getattr(cfg, 'use_quantization', False):
+            logger.info(f"Quantization Target: {getattr(cfg, 'quantization_target', 'none')}")
+            logger.info(f"Post-Training Quantization (PTQ) Mode: {cfg.test_ptq_mode}")
         
         if saved_quant_config_temp is not None:
             logger.info(f"Saved Quantization Config Found: YES")
@@ -106,51 +110,71 @@ def test(cfg):
     checkpoint_path = os.path.join(cfg.checkpoint_path, cfg.checkpoint_name)
     config = AutoConfig.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir)
     tokenizer = AutoTokenizer.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir, use_fast=not cfg.use_slow_tokenizer)
-    
-    # Try to load PyTorch quantized model first (fast path - preserves BitLinear architecture)
+
+
+    # Try fast path: BitLinear quantized PyTorch model
     model_with_bitlinear, pytorch_quant_config = load_quantized_model_pytorch(
         AutoModelForSeq2SeqLM.from_config(config, trust_remote_code=False),
         checkpoint_path
     )
-    
+
     if model_with_bitlinear is not None and pytorch_quant_config is not None:
-        # Fast path: Loaded model with BitLinear architecture directly
         logger.info("✓ Loaded quantized model from PyTorch checkpoint (fast path - BitLinear preserved)")
         logger.info(f"Quantization config: {pytorch_quant_config}")
         model = model_with_bitlinear
-        use_quantization = pytorch_quant_config.get('use_quantization', False)
-        quantization_target = pytorch_quant_config.get('quantization_target', 'both')
+        use_quantization = pytorch_quant_config.get("use_quantization", False)
+        quantization_target = pytorch_quant_config.get("quantization_target", "both")
+
     else:
-        # Slow path: Load HuggingFace checkpoint and convert
+        # Fallback path: HuggingFace checkpoint + optional BitsAndBytes quantization
         logger.warning("PyTorch quantized checkpoint not found. Loading HuggingFace checkpoint (slow path)...")
-        model = AutoModelForSeq2SeqLM.from_pretrained(checkpoint_path, config=config, trust_remote_code=False, cache_dir=cfg.cache_dir)
-        
-        # Load quantization config from JSON
+
+        bnb_quantization_config = None
+        if cfg.test_ptq_mode == "4bit":
+            logger.info("Applying 4-bit BitsAndBytes quantization during model loading.")
+            bnb_quantization_config = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_use_double_quant=True,
+                bnb_4bit_compute_dtype=torch.float16,  # faster than bf16 for RTX/A6000
+            )
+        elif cfg.test_ptq_mode == "8bit":
+            logger.info("Applying 8-bit BitsAndBytes quantization during model loading.")
+            bnb_quantization_config = BitsAndBytesConfig(load_in_8bit=True)
+        elif cfg.test_ptq_mode != "none":
+            logger.warning(f"Unknown PTQ mode: {cfg.test_ptq_mode}. Loading model without BitsAndBytes quantization.")
+
+        model = AutoModelForSeq2SeqLM.from_pretrained(
+            checkpoint_path,
+            config=config,
+            trust_remote_code=False,
+            cache_dir=cfg.cache_dir,
+            quantization_config=bnb_quantization_config,
+        )
+
+        # Check saved quantization config
         saved_quant_config = load_quantization_config(checkpoint_path)
-        
-        # Determine whether to apply quantization
         use_quantization = False
         quantization_target = None
-        quantization_version = None
+        bitlinear_version = None
         
         if saved_quant_config is not None:
-            # Use saved config (from training)
-            use_quantization = saved_quant_config.get('use_quantization', False)
-            quantization_target = saved_quant_config.get('quantization_target', 'both')
-            quantization_version = saved_quant_config.get('quantization_version', 'naive')
-            logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}, version={quantization_version}")
+          # Use saved config (from training)
+          use_quantization = saved_quant_config.get('use_quantization', False)
+          quantization_target = saved_quant_config.get('quantization_target', 'both')
+          bitlinear_version = saved_quant_config.get('bitlinear_version', 'naive')
+          logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}, version={bitlinear_version}")
         else:
-            # Fall back to CLI arguments
-            use_quantization = getattr(cfg, 'use_quantization', False)
-            quantization_target = getattr(cfg, 'quantization_target', 'both')
-            quantization_version = getattr(cfg, 'quantization_version', 'naive')
-            logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}, version={quantization_version}")
-        
-        # Apply quantization if needed
+          # Fall back to CLI arguments
+          use_quantization = getattr(cfg, "use_quantization", False)
+          quantization_target = getattr(cfg, "quantization_target", "both")
+          bitlinear_version = getattr(cfg, 'bitlinear_version', 'naive')
+          logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}, version={bitlinear_version}")
+
         if use_quantization:
-            logger.info(f"Applying {quantization_target} quantization (version: {quantization_version})...")
+            logger.info(f"Applying {quantization_target} quantization (version: {bitlinear_version})...")
             
-            if quantization_version == 'cuda':
+            if bitlinear_version == 'cuda':
                 # CUDA-accelerated version using Microsoft BitNet kernels
                 # Import only when CUDA version is requested
                 try:
@@ -171,17 +195,25 @@ def test(cfg):
                         logger.warning("CUDA kernel not available. Falling back to naive version.")
                     model = replace_linear_with_quantization(model, quantization_target)
                     logger.info("Naive quantization complete (fallback).")
-            else:  # quantization_version == 'naive'
+            else:  # bitlinear_version == 'naive'
                 # Pip-installed BitLinear (default)
                 logger.info("Using naive BitLinear (pip-installed)...")
                 model = replace_linear_with_quantization(model, quantization_target)
                 logger.info("Naive quantization complete.")
         else:
             logger.info("No quantization applied.")
-    
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    model.to(device)
-    
+
+    # Device handling (bnb model is already loaded to GPU)
+    use_bnb = cfg.test_ptq_mode in ["4bit", "8bit"]
+    if not use_bnb:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        model.to(device)
+    else:
+        device = next(model.parameters()).device
+        logger.info(f"bnb quantization active → model already on {device}")
+
+
+
     if accelerator.is_local_main_process:
         def count_parameters(model):
             return sum(p.numel() for p in model.parameters() if p.requires_grad)

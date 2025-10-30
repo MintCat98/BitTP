@@ -92,7 +92,7 @@ def trainval(cfg):
     # Apply quantization if specified
     if getattr(cfg, 'use_quantization', False):
         target = getattr(cfg, 'quantization_target', 'both')
-        version = getattr(cfg, 'quantization_version', 'naive')
+        version = getattr(cfg, 'bitlinear_version', 'naive')
         
         logger.info(f"Applying {target} quantization (version: {version})...")
         
@@ -307,8 +307,8 @@ def trainval(cfg):
                         # Save quantization config and PyTorch model for each checkpoint
                         use_quantization = getattr(cfg, 'use_quantization', False)
                         quantization_target = getattr(cfg, 'quantization_target', 'both')
-                        quantization_version = getattr(cfg, 'quantization_version', 'naive')
-                        save_quantization_config(checkpoint_path_step, use_quantization, quantization_target, quantization_version)
+                        bitlinear_version = getattr(cfg, 'bitlinear_version', 'naive')
+                        save_quantization_config(checkpoint_path_step, use_quantization, quantization_target, bitlinear_version)
                         
                         # Save PyTorch state_dict (preserves BitLinear architecture)
                         if use_quantization:
@@ -390,8 +390,8 @@ def trainval(cfg):
                 # Save quantization config and PyTorch model for each epoch checkpoint
                 use_quantization = getattr(cfg, 'use_quantization', False)
                 quantization_target = getattr(cfg, 'quantization_target', 'both')
-                quantization_version = getattr(cfg, 'quantization_version', 'naive')
-                save_quantization_config(checkpoint_path_epoch, use_quantization, quantization_target, quantization_version)
+                bitlinear_version = getattr(cfg, 'bitlinear_version', 'naive')
+                save_quantization_config(checkpoint_path_epoch, use_quantization, quantization_target, bitlinear_version)
                 
                 # Save PyTorch state_dict (preserves BitLinear architecture)
                 if use_quantization:
@@ -408,8 +408,8 @@ def trainval(cfg):
         # Save quantization configuration and PyTorch model
         use_quantization = getattr(cfg, 'use_quantization', False)
         quantization_target = getattr(cfg, 'quantization_target', 'both')
-        quantization_version = getattr(cfg, 'quantization_version', 'naive')
-        save_quantization_config(checkpoint_path, use_quantization, quantization_target, quantization_version)
+        bitlinear_version = getattr(cfg, 'bitlinear_version', 'naive')
+        save_quantization_config(checkpoint_path, use_quantization, quantization_target, bitlinear_version)
         
         # Save PyTorch state_dict (preserves BitLinear architecture)
         if use_quantization:
