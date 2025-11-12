@@ -13,7 +13,7 @@ if __name__ == "__main__":
     parser.add_argument('--quantization-target', default='none', type=str, dest='quantization_target',
                        help="Target layers for quantization. 'none' for no quantization, 'both' for weight+activation, 'weight' for weight only, 'activation' for activation only.",
                        choices=['none', 'both', 'weight', 'activation'])
-    parser.add_argument('--bitlinear-version', default=None, type=str, dest='bitlinear_version',
+    parser.add_argument('--bitlinear-version', default='naive', type=str, dest='bitlinear_version',
                        help="Quantization implementation version (optional, default: 'naive'). 'naive' for pip-installed BitLinear, 'cuda' for CUDA-accelerated version. Only used when quantization-target is not 'none'.",
                        choices=['naive', 'cuda'])
     parser.add_argument('--test', default=False, action='store_true', help="Evaluation mode.")

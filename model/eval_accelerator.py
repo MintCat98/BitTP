@@ -107,101 +107,85 @@ def test(cfg):
     raw_datasets = load_dataset(extension, data_files=data_files, cache_dir=cfg.cache_dir)
 
     # Load the model
-    checkpoint_path = os.path.join(cfg.checkpoint_path, cfg.checkpoint_name)
     config = AutoConfig.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir)
     tokenizer = AutoTokenizer.from_pretrained(checkpoint_path, trust_remote_code=False, cache_dir=cfg.cache_dir, use_fast=not cfg.use_slow_tokenizer)
 
+    # Fallback path: HuggingFace checkpoint + optional BitsAndBytes quantization
+    print("Loading HuggingFace checkpoint...")
 
-    # Try fast path: BitLinear quantized PyTorch model
-    model_with_bitlinear, pytorch_quant_config = load_quantized_model_pytorch(
-        AutoModelForSeq2SeqLM.from_config(config, trust_remote_code=False),
-        checkpoint_path
+    bnb_quantization_config = None
+    if cfg.test_ptq_mode == "4bit":
+        print("Applying 4-bit BitsAndBytes quantization during model loading.")
+        bnb_quantization_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            # bnb_4bit_use_double_quant=True,
+            # bnb_4bit_compute_dtype=torch.float16,  # faster than bf16 for RTX/A6000
+        )
+    elif cfg.test_ptq_mode == "8bit":
+        print("Applying 8-bit BitsAndBytes quantization during model loading.")
+        bnb_quantization_config = BitsAndBytesConfig(load_in_8bit=True)
+    elif cfg.test_ptq_mode != "none":
+        print(f"Unknown PTQ mode: {cfg.test_ptq_mode}. Loading model without BitsAndBytes quantization.")
+
+    model = AutoModelForSeq2SeqLM.from_pretrained(
+        checkpoint_path,
+        config=config,
+        trust_remote_code=False,
+        cache_dir=cfg.cache_dir,
+        quantization_config=bnb_quantization_config,
     )
 
-    if model_with_bitlinear is not None and pytorch_quant_config is not None:
-        logger.info("✓ Loaded quantized model from PyTorch checkpoint (fast path - BitLinear preserved)")
-        logger.info(f"Quantization config: {pytorch_quant_config}")
-        model = model_with_bitlinear
-        use_quantization = pytorch_quant_config.get("use_quantization", False)
-        quantization_target = pytorch_quant_config.get("quantization_target", "both")
-
+    # Check saved quantization config
+    saved_quant_config = load_quantization_config(checkpoint_path)
+    use_quantization = False
+    quantization_target = None
+    bitlinear_version = None
+    
+    if saved_quant_config is not None:
+        # Use saved config (from training)
+        use_quantization = saved_quant_config.get('use_quantization', False)
+        quantization_target = saved_quant_config.get('quantization_target', 'both')
+        bitlinear_version = saved_quant_config.get('bitlinear_version', 'naive')
+        print(f"✓ Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}, version={bitlinear_version}")
     else:
-        # Fallback path: HuggingFace checkpoint + optional BitsAndBytes quantization
-        logger.warning("PyTorch quantized checkpoint not found. Loading HuggingFace checkpoint (slow path)...")
+        # Fall back to CLI arguments
+        use_quantization = getattr(cfg, "use_quantization", False)
+        quantization_target = getattr(cfg, "quantization_target", "both")
+        bitlinear_version = getattr(cfg, 'bitlinear_version', 'naive')
+        print(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}, version={bitlinear_version}")
 
-        bnb_quantization_config = None
-        if cfg.test_ptq_mode == "4bit":
-            logger.info("Applying 4-bit BitsAndBytes quantization during model loading.")
-            bnb_quantization_config = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_quant_type="nf4",
-                bnb_4bit_use_double_quant=True,
-                bnb_4bit_compute_dtype=torch.float16,  # faster than bf16 for RTX/A6000
-            )
-        elif cfg.test_ptq_mode == "8bit":
-            logger.info("Applying 8-bit BitsAndBytes quantization during model loading.")
-            bnb_quantization_config = BitsAndBytesConfig(load_in_8bit=True)
-        elif cfg.test_ptq_mode != "none":
-            logger.warning(f"Unknown PTQ mode: {cfg.test_ptq_mode}. Loading model without BitsAndBytes quantization.")
-
-        model = AutoModelForSeq2SeqLM.from_pretrained(
-            checkpoint_path,
-            config=config,
-            trust_remote_code=False,
-            cache_dir=cfg.cache_dir,
-            quantization_config=bnb_quantization_config,
-        )
-
-        # Check saved quantization config
-        saved_quant_config = load_quantization_config(checkpoint_path)
-        use_quantization = False
-        quantization_target = None
-        bitlinear_version = None
+    if use_quantization:
+        print(f"Applying {quantization_target} quantization (version: {bitlinear_version})...")
         
-        if saved_quant_config is not None:
-          # Use saved config (from training)
-          use_quantization = saved_quant_config.get('use_quantization', False)
-          quantization_target = saved_quant_config.get('quantization_target', 'both')
-          bitlinear_version = saved_quant_config.get('bitlinear_version', 'naive')
-          logger.info(f"Using saved quantization config: use_quantization={use_quantization}, target={quantization_target}, version={bitlinear_version}")
-        else:
-          # Fall back to CLI arguments
-          use_quantization = getattr(cfg, "use_quantization", False)
-          quantization_target = getattr(cfg, "quantization_target", "both")
-          bitlinear_version = getattr(cfg, 'bitlinear_version', 'naive')
-          logger.warning(f"No saved quantization config found. Using CLI args: use_quantization={use_quantization}, target={quantization_target}, version={bitlinear_version}")
-
-        if use_quantization:
-            logger.info(f"Applying {quantization_target} quantization (version: {bitlinear_version})...")
+        if bitlinear_version == 'cuda':
+            # CUDA-accelerated version using Microsoft BitNet kernels
+            try:
+                from utils.bitlinear_cuda import replace_with_bitlinear_cuda, check_cuda_availability
+                BITNET_AVAILABLE = check_cuda_availability() #TODO: fix this function
+            except ImportError as e:
+                print(f"Failed to import bitlinear_cuda: {str(e)}")
+                BITNET_AVAILABLE = False
+                replace_with_bitlinear_cuda = None
             
-            if bitlinear_version == 'cuda':
-                # CUDA-accelerated version using Microsoft BitNet kernels
-                # Import only when CUDA version is requested
-                try:
-                    from utils.bitlinear_cuda import replace_with_bitlinear_cuda, check_cuda_availability
-                    BITNET_AVAILABLE = check_cuda_availability()
-                except ImportError:
-                    BITNET_AVAILABLE = False
-                    replace_with_bitlinear_cuda = None
-                
-                if replace_with_bitlinear_cuda is not None and BITNET_AVAILABLE:
-                    logger.info("Using BitLinearCUDA (CUDA-accelerated)...")
-                    model = replace_with_bitlinear_cuda(model, target=quantization_target)
-                    logger.info("BitLinearCUDA quantization complete.")
+            if replace_with_bitlinear_cuda is not None and BITNET_AVAILABLE:
+                print("Using BitLinearCUDA (CUDA-accelerated)...")
+                model = replace_with_bitlinear_cuda(model, target=quantization_target)
+                print("✓ BitLinearCUDA quantization complete.")
+            else:
+                if replace_with_bitlinear_cuda is None:
+                    print("Failed to import bitlinear_cuda. Falling back to naive version.")
                 else:
-                    if replace_with_bitlinear_cuda is None:
-                        logger.warning("Failed to import bitlinear_cuda. Falling back to naive version.")
-                    else:
-                        logger.warning("CUDA kernel not available. Falling back to naive version.")
-                    model = replace_linear_with_quantization(model, quantization_target)
-                    logger.info("Naive quantization complete (fallback).")
-            else:  # bitlinear_version == 'naive'
-                # Pip-installed BitLinear (default)
-                logger.info("Using naive BitLinear (pip-installed)...")
+                    print("CUDA kernel not available. Falling back to naive version.")
                 model = replace_linear_with_quantization(model, quantization_target)
-                logger.info("Naive quantization complete.")
-        else:
-            logger.info("No quantization applied.")
+                print("✓ Naive quantization complete (fallback).")
+        else:  # bitlinear_version == 'naive'
+            # Pip-installed BitLinear (default)
+            print("Using naive BitLinear (pip-installed)...")
+            model = replace_linear_with_quantization(model, quantization_target)
+            print("✓ Naive quantization complete.")
+    else:
+        print("No quantization applied.")
 
     # Device handling (bnb model is already loaded to GPU)
     use_bnb = cfg.test_ptq_mode in ["4bit", "8bit"]
@@ -210,9 +194,7 @@ def test(cfg):
         model.to(device)
     else:
         device = next(model.parameters()).device
-        logger.info(f"bnb quantization active → model already on {device}")
-
-
+        print(f"bnb quantization active → model already on {device}")
 
     if accelerator.is_local_main_process:
         def count_parameters(model):
