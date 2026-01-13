@@ -177,3 +177,4 @@ bitnet-sft-test/test.py
 
 # logger files
 logs/*
+tests/validate_type_of_checkpoint/*.txt
