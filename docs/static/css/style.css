@@ -54,7 +54,7 @@ body {
   font-size: clamp(1.8rem, 5vw, 2.8rem);
   font-weight: 700;
   line-height: 1.2;
-  max-width: 800px;
+  max-width: 1000px;
   margin: 0 auto 1rem;
   color: var(--color-text);
 }
