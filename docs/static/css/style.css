@@ -81,6 +81,7 @@ body {
 
 .author a {
   text-decoration: none;
+  text-decoration-color: var(--color-accent);
 }
 
 .author a:hover {
