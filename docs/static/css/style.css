@@ -79,6 +79,14 @@ body {
   font-size: 1rem;
 }
 
+.author a {
+  text-decoration: none;
+}
+
+.author a:hover {
+  opacity: 0.7;
+}
+
 .author sup {
   color: var(--color-accent);
   font-weight: 600;
@@ -87,6 +95,12 @@ body {
 .affiliations {
   font-size: 0.9rem;
   color: var(--color-text-muted);
+}
+
+.annotations {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  font-style: italic;
   margin-bottom: 2rem;
 }
 
