@@ -67,15 +67,15 @@
 
     <!-- Abstract -->
     <section>
-      <h2>Abstract</h2>
+      <h2 class="section-title">Abstract</h2>
       <p class="abstract-text">
-        Trajectory prediction is essential for autonomous driving systems, yet deploying state-of-the-art models on edge devices remains challenging due to computational constraints. We present BitTP, an ultra-lightweight trajectory prediction framework leveraging BitLLM for efficient inference on resource-constrained platforms. [Abstract placeholder - to be updated with final camera-ready content.]
+        Trajectory prediction is a fundamental task for autonomous systems, requiring complex reasoning about multi-agent interactions and intents. Large language models (LLMs) have recently been adopted for this task, as they provide strong contextual reasoning and interpretable, language-based trajectory representations. However, these LLM-based predictors are extremely memory- and compute-intensive, making them difficult to deploy on resource-constrained edge devices such as on-board computers in autonomous robots. To bridge this gap, we propose BitTP, which converts an LLM-based trajectory predictor into a lightweight bitlinear architecture. We demonstrate that weight-only quantization to 1.58-bit (BitTP-Weight) is optimal. Crucially, activations must remain in full precision, as quantizing them leads to severe degradation and instability in spatio-temporal reasoning. Empirically, BitTP-Weight not only preserves but improves prediction quality over the full-precision (BF16) LLM baseline, reducing ADE by 14.29% and FDE by 20.97% on average, while simultaneously reducing memory usage and inference latency relative to other quantization methods. These results demonstrate that carefully designed quantization acts as an effective regularizer, enabling the practical deployment of sophisticated LLM-based reasoning on edge devices.
       </p>
     </section>
 
     <!-- Key Results -->
     <section>
-      <h2>Key Results</h2>
+      <h2 class="section-title">Key Results</h2>
       <div class="results-grid">
         <div class="result-card">
           <div class="metric">XX%</div>
@@ -94,7 +94,7 @@
 
     <!-- Method Overview -->
     <section>
-      <h2>Method</h2>
+      <h2 class="section-title">Method</h2>
       <p>
         Method description placeholder. Details about BitTP architecture and how BitLLM enables efficient trajectory prediction will be added here.
       </p>
@@ -102,7 +102,7 @@
 
     <!-- BibTeX -->
     <section>
-      <h2>Citation</h2>
+      <h2 class="section-title">Citation</h2>
       <div class="bibtex-container">
         <button class="copy-btn" onclick="copyBibtex()">Copy</button>
         <pre class="bibtex">@inproceedings{author2026bittp,
