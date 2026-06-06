@@ -113,6 +113,13 @@ body {
   gap: 1rem;
 }
 
+.coming-soon {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
 .link-btn {
   display: inline-flex;
   align-items: center;
