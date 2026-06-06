@@ -189,6 +189,12 @@ p {
   margin-bottom: 3rem;
 }
 
+.teaser img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .teaser-placeholder {
   aspect-ratio: 16/9;
   background: linear-gradient(135deg, #f0f0f0 0%, #e8e8e8 100%);
@@ -247,6 +253,91 @@ p {
 .result-card .label {
   font-size: 0.9rem;
   color: var(--color-text-muted);
+}
+
+.result-card .metric {
+  white-space: nowrap;
+}
+
+/* Results table */
+.results-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.results-table th,
+.results-table td {
+  padding: 0.6rem 0.75rem;
+  text-align: center;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.results-table th:first-child,
+.results-table td:first-child {
+  text-align: left;
+}
+
+.results-table thead th {
+  font-weight: 600;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid var(--color-border);
+}
+
+.results-table tr.best {
+  background: rgba(0, 102, 204, 0.06);
+  font-weight: 600;
+}
+
+.results-table tr.best td:first-child {
+  color: var(--color-accent);
+}
+
+.table-note {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* CPU Demo videos */
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+}
+
+.video-wrap {
+  position: relative;
+  aspect-ratio: 16/9;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+
+.video-wrap iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.video-caption {
+  margin-top: 0.6rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+/* Inline code */
+code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-code-bg);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
 }
 
 /* BibTeX */
